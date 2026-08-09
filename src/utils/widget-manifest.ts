@@ -92,6 +92,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'fable-weekly-usage', create: () => new widgets.FableWeeklyUsageWidget() },
     { type: 'reset-timer', create: () => new widgets.BlockResetTimerWidget() },
     { type: 'weekly-reset-timer', create: () => new widgets.WeeklyResetTimerWidget() },
+    { type: 'fable-reset-timer', create: () => new widgets.FableResetTimerWidget() },
     { type: 'context-bar', create: () => new widgets.ContextBarWidget() },
     { type: 'skills', create: () => new widgets.SkillsWidget() },
     { type: 'thinking-effort', create: () => new widgets.ThinkingEffortWidget() },

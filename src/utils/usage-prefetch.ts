@@ -21,6 +21,7 @@ const BASE_USAGE_WIDGET_TYPES = [
     'block-timer',
     'reset-timer',
     'weekly-reset-timer',
+    'fable-reset-timer',
     'extra-usage-utilization',
     'extra-usage-remaining',
     'extra-usage-used'
@@ -59,6 +60,7 @@ const USAGE_WIDGET_REQUIREMENTS: Record<string, UsageFieldRequirement[]> = {
     'block-timer': [{ field: 'sessionResetAt', suppressFetchError: true }],
     'reset-timer': [{ field: 'sessionResetAt', suppressFetchError: true }],
     'weekly-reset-timer': [{ field: 'weeklyResetAt', suppressFetchError: true }],
+    'fable-reset-timer': [{ field: 'fableResetAt', alternatives: ['weeklyResetAt'], suppressFetchError: true }],
     'extra-usage-utilization': [
         { field: 'extraUsageEnabled' },
         { field: 'extraUsageUtilization' }

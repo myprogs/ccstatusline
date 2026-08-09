@@ -71,6 +71,7 @@ export { WeeklyOpusUsageWidget } from './WeeklyOpusUsage';
 export { FableWeeklyUsageWidget } from './FableWeeklyUsage';
 export { BlockResetTimerWidget } from './BlockResetTimer';
 export { WeeklyResetTimerWidget } from './WeeklyResetTimer';
+export { FableResetTimerWidget } from './FableResetTimer';
 export { ContextBarWidget } from './ContextBar';
 export { LinkWidget } from './Link';
 export { SkillsWidget } from './Skills';

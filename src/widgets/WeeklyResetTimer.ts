@@ -9,12 +9,14 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
+import type { UsageData } from '../utils/usage';
 import {
     formatUsageDuration,
     formatUsageResetAt,
     getUsageErrorMessage,
     resolveWeeklyUsageWindow
 } from '../utils/usage';
+import type { UsageWindowMetrics } from '../utils/usage-types';
 
 import { makeModifierText } from './shared/editor-display';
 import {
@@ -132,6 +134,16 @@ export class WeeklyResetTimerWidget implements Widget {
     getDisplayName(): string { return 'Weekly Reset Timer'; }
     getCategory(): string { return 'Usage'; }
 
+    protected getLabelBase(): string { return 'Weekly Reset'; }
+
+    protected resolveWindow(usageData: UsageData): UsageWindowMetrics | null {
+        return resolveWeeklyUsageWindow(usageData);
+    }
+
+    protected getResetAt(usageData: UsageData): string | undefined {
+        return usageData.weeklyResetAt;
+    }
+
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
         return {
             displayText: this.getDisplayName(),
@@ -177,6 +189,8 @@ export class WeeklyResetTimerWidget implements Widget {
         const compact = isUsageCompact(item);
         const dateMode = isUsageDateMode(item);
         const useDays = !isWeeklyResetHoursOnly(item);
+        const labelColon = `${this.getLabelBase()}: `;
+        const labelSpace = `${this.getLabelBase()} `;
 
         if (context.isPreview) {
             const previewPercent = inverted ? 90.0 : 10.0;
@@ -184,7 +198,7 @@ export class WeeklyResetTimerWidget implements Widget {
             if (isUsageProgressMode(displayMode)) {
                 const barWidth = getUsageProgressBarWidth(displayMode);
                 const progressBar = makeTimerProgressBar(previewPercent, barWidth);
-                return formatRawOrLabeledValue(item, 'Weekly Reset ', `[${progressBar}] ${previewPercent.toFixed(1)}%`);
+                return formatRawOrLabeledValue(item, labelSpace, `[${progressBar}] ${previewPercent.toFixed(1)}%`);
             }
 
             if (isUsageSliderMode(displayMode)) {
@@ -192,7 +206,7 @@ export class WeeklyResetTimerWidget implements Widget {
                 const sliderDisplay = displayMode === 'slider'
                     ? `${slider} ${previewPercent.toFixed(1)}%`
                     : slider;
-                return formatRawOrLabeledValue(item, 'Weekly Reset ', sliderDisplay);
+                return formatRawOrLabeledValue(item, labelSpace, sliderDisplay);
             }
 
             if (dateMode) {
@@ -208,21 +222,21 @@ export class WeeklyResetTimerWidget implements Widget {
                 const fallback = weekday
                     ? (compact ? 'Sun 08:30Z' : 'Sun 08:30 UTC')
                     : (compact ? '03-15 08:30Z' : '2026-03-15 08:30 UTC');
-                return formatRawOrLabeledValue(item, 'Weekly Reset: ', resetAt ?? fallback);
+                return formatRawOrLabeledValue(item, labelColon, resetAt ?? fallback);
             }
 
-            return formatRawOrLabeledValue(item, 'Weekly Reset: ', formatUsageDuration(WEEKLY_PREVIEW_DURATION_MS, compact, useDays));
+            return formatRawOrLabeledValue(item, labelColon, formatUsageDuration(WEEKLY_PREVIEW_DURATION_MS, compact, useDays));
         }
 
         const usageData = context.usageData ?? {};
-        const window = resolveWeeklyUsageWindow(usageData);
+        const window = this.resolveWindow(usageData);
 
         if (!window) {
             if (usageData.error) {
                 return getUsageErrorMessage(usageData.error);
             }
 
-            return formatRawOrLabeledValue(item, 'Weekly Reset: ', USAGE_TIMER_LOADING_MESSAGE);
+            return formatRawOrLabeledValue(item, labelColon, USAGE_TIMER_LOADING_MESSAGE);
         }
 
         if (isUsageProgressMode(displayMode)) {
@@ -230,7 +244,7 @@ export class WeeklyResetTimerWidget implements Widget {
             const percent = inverted ? window.remainingPercent : window.elapsedPercent;
             const progressBar = makeTimerProgressBar(percent, barWidth);
             const percentage = percent.toFixed(1);
-            return formatRawOrLabeledValue(item, 'Weekly Reset ', `[${progressBar}] ${percentage}%`);
+            return formatRawOrLabeledValue(item, labelSpace, `[${progressBar}] ${percentage}%`);
         }
 
         if (isUsageSliderMode(displayMode)) {
@@ -239,20 +253,20 @@ export class WeeklyResetTimerWidget implements Widget {
             const sliderDisplay = displayMode === 'slider'
                 ? `${slider} ${percent.toFixed(1)}%`
                 : slider;
-            return formatRawOrLabeledValue(item, 'Weekly Reset ', sliderDisplay);
+            return formatRawOrLabeledValue(item, labelSpace, sliderDisplay);
         }
 
         if (dateMode) {
             const timezone = getUsageTimezone(item);
             const locale = getUsageLocale(item);
-            const resetAt = formatUsageResetAt(usageData.weeklyResetAt, compact, timezone, locale, isUsage12HourClock(item), isUsageWeekdayEnabled(item));
+            const resetAt = formatUsageResetAt(this.getResetAt(usageData), compact, timezone, locale, isUsage12HourClock(item), isUsageWeekdayEnabled(item));
             if (resetAt) {
-                return formatRawOrLabeledValue(item, 'Weekly Reset: ', resetAt);
+                return formatRawOrLabeledValue(item, labelColon, resetAt);
             }
         }
 
         const remainingTime = formatUsageDuration(window.remainingMs, compact, useDays);
-        return formatRawOrLabeledValue(item, 'Weekly Reset: ', remainingTime);
+        return formatRawOrLabeledValue(item, labelColon, remainingTime);
     }
 
     getCustomKeybinds(item?: WidgetItem): CustomKeybind[] {
