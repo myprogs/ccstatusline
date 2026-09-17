@@ -6,6 +6,7 @@ import {
     loadClaudeSettings,
     saveClaudeSettings
 } from './claude-settings';
+import { hasAlertItems } from './value-thresholds';
 import { getWidget } from './widgets';
 
 export interface WidgetHookDef {
@@ -14,6 +15,10 @@ export interface WidgetHookDef {
 }
 
 const HOOK_TAG = 'ccstatusline-managed';
+
+// Usage alerts are configured per item (metadata.alertAt), not per widget
+// class, so their session-start announcement hook is declared here.
+const USAGE_ALERT_HOOK: WidgetHookDef = { event: 'SessionStart', matcher: 'startup|resume|fork' };
 
 // Matches ccstatusline hook commands written by any install method
 // (global binary, `bunx ccstatusline@latest --hook`, `npx ccstatusline --hook`, …).
@@ -94,6 +99,9 @@ function getActiveHookDefs(settings: Settings): WidgetHookDef[] {
                 }
             }
         }
+    }
+    if (hasAlertItems(settings.lines)) {
+        defs.push(USAGE_ALERT_HOOK);
     }
     return defs;
 }

@@ -50,7 +50,12 @@ import {
     getPackageVersion,
     getTerminalWidth
 } from './utils/terminal';
+import {
+    handleUsageAlertHook,
+    processLiveUsageAlerts
+} from './utils/usage-alert';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
+import { applyColorThresholds } from './utils/value-thresholds';
 
 function hasSessionDurationInStatusJson(data: StatusJSON): boolean {
     const durationMs = data.cost?.total_duration_ms;
@@ -178,8 +183,14 @@ async function renderMultipleLines(data: StatusJSON) {
         gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status'))
     };
 
+    // Sound when a usage column newly reaches one of its alert levels
+    processLiveUsageAlerts(lines, context);
+
+    // Swap in value-based threshold colors before anything is rendered
+    const renderLines = applyColorThresholds(lines, context);
+
     // Always pre-render all widgets once (for efficiency)
-    const preRenderedLines = preRenderAllWidgets(lines, settings, context);
+    const preRenderedLines = preRenderAllWidgets(renderLines, settings, context);
     const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
 
     // Render each line using pre-rendered content
@@ -187,8 +198,8 @@ async function renderMultipleLines(data: StatusJSON) {
     let globalPowerlineThemeIndex = 0;
     let globalPowerlineStartCapIndex = 0;
     let configBadgePrepended = false;
-    for (let i = 0; i < lines.length; i++) {
-        const lineItems = lines[i];
+    for (let i = 0; i < renderLines.length; i++) {
+        const lineItems = renderLines[i];
         if (lineItems && lineItems.length > 0) {
             const preRenderedWidgets = preRenderedLines[i] ?? [];
             const lineContext = {
@@ -279,6 +290,7 @@ function parseConfigArg(): string | undefined {
 async function handleHook(): Promise<void> {
     const input = await readStdin();
     handleHookInput(input);
+    await handleUsageAlertHook(input);
 }
 
 function handleGitReviewRefresh(): boolean {
