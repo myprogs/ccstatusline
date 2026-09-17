@@ -36,6 +36,7 @@
 - [Features](#-features)
 - [Localizations](#-localizations)
 - [Quick Start](#-quick-start)
+- [Value Thresholds & Usage Alerts (fork-only)](#-value-thresholds--usage-alerts-fork-only)
 - [Windows Support](docs/WINDOWS.md)
 - [Usage](docs/USAGE.md)
 - [Development](docs/DEVELOPMENT.md)
@@ -361,6 +362,61 @@ Other supported command values are:
 For pinned installs, launch the TUI with `npx -y ccstatusline@latest` or `bunx -y ccstatusline@latest`, then choose **Pinned global install**. The TUI pins the active version by installing it globally and writing `"command": "ccstatusline"` to `settings.json`; afterward, you can run `ccstatusline` directly to open the TUI.
 
 </details>
+
+<br />
+
+## 🚨 Value Thresholds & Usage Alerts (fork-only)
+
+This fork can recolor a widget by its value and play a sound when a usage limit is running out. Neither exists upstream, and there is no TUI for them: both are set by hand in the widget's `metadata` in `~/.config/ccstatusline/settings.json`. The TUI keeps `metadata` intact when it saves, and the file is re-read on every render, so edits apply immediately without a rebuild or a session restart.
+
+```json
+{
+  "id": "fable-usage",
+  "type": "fable-weekly-usage",
+  "color": "brightMagenta",
+  "rawValue": true,
+  "metadata": {
+    "colorThresholds": "50:hex:FFC107,75:hex:FF8A3D,90:hex:FF4D4F,100:hex:FFFFFF/hex:D32F2F",
+    "alertAt": "50:Tink,75:Ping,90:Sosumi,100:Basso"
+  }
+}
+```
+
+| `metadata` key | Value | Applies to |
+| :-- | :-- | :-- |
+| `colorThresholds` | `min:color[/background]`, comma-separated | Any widget with a numeric value |
+| `alertAt` | `level[:sound]`, comma-separated | Usage-limit widgets |
+| `alertSound` | Sound for this column's levels that do not name their own | Usage-limit widgets |
+
+Values are always the **used** amount, even when the widget displays the inverted (remaining) value.
+
+### Color thresholds
+
+- The highest threshold the value has reached wins, and its boundary is inclusive: with the example above `49.9` keeps the configured `color`, `50`–`74.9` is yellow, `75`–`89.9` orange, `90`–`99.9` red.
+- `fg/bg` also sets a background, which is how `100` renders as a white-on-red badge. Either side may be empty: `95:/hex:D32F2F` changes only the background.
+- Colors use the same formats as a widget's `color`: a named color (`red`, `brightYellow`; backgrounds are `bgRed`, …), `ansi256:N`, or `hex:RRGGBB`. `hex:` always emits truecolor escapes, so prefer `ansi256:` on terminals without truecolor. `gradient:` specs are not supported here because they contain commas.
+- Supported widgets: `session-usage`, `weekly-usage`, `weekly-sonnet-usage`, `weekly-opus-usage`, `fable-weekly-usage`, `extra-usage-utilization`, `context-percentage`, plus any widget that implements `getNumericValue` (the git count widgets).
+- A powerline theme or a global foreground/background override still takes precedence over threshold colors.
+
+### Usage alerts
+
+`alertAt` lists the levels a column should sound at. Alerts are limited to usage-limit widgets (`session-usage`, `weekly-usage`, the weekly per-model widgets, `extra-usage-utilization`) because their values are account-wide and live in a reset window.
+
+- **During a session** a column sounds once when it newly reaches a level, checked on every status line render.
+- **On session start, resume, or fork** every column that is above one of its levels sounds once, back to back in config order, so the number of sounds is the number of limits running low. Claude Code also shows a message such as `⚠ Limits running low: Weekly Fable Usage 100% (exhausted) · Session Usage 95%`. `/clear` and compaction stay silent.
+- A reached level is remembered in `~/.cache/ccstatusline/alert-state.json`, shared by all sessions, so several open sessions produce one sound rather than one each. It is forgotten only when that limit's reset time passes — never because a value looks lower, which is what an idle session's stale data reports. Data from an already-expired window is ignored. `extra-usage-utilization` reports no reset time, so its level is forgotten when the value drops back below it.
+
+The sound for an alert is the first of these that is set:
+
+1. the level's own sound (`100:Basso`)
+2. for levels `>= 100` only: `CCSTATUSLINE_EXHAUSTED_SOUND`, default `Basso`, so an exhausted limit sounds different
+3. the column's `alertSound`
+4. `CCSTATUSLINE_ALERT_SOUND`
+5. the default, `Sosumi`
+
+A sound is a macOS system sound name (`Basso`, `Blow`, `Bottle`, `Frog`, `Funk`, `Glass`, `Hero`, `Morse`, `Ping`, `Pop`, `Purr`, `Sosumi`, `Submarine`, `Tink`) or an absolute path to an audio file. `off` at the winning step silences that alert, e.g. `50:off` or `CCSTATUSLINE_ALERT_SOUND=off`. Sounds are played with `afplay` and do not raise a notification banner; on other platforms the terminal bell is used instead.
+
+The session-start announcement runs through a managed `SessionStart` hook (matcher `startup|resume|fork`) that reuses the status line command with `--hook`. It is written to Claude Code's `settings.json` whenever the TUI saves a configuration that contains an `alertAt`, and removed again once none does. After adding the first `alertAt` by hand, save once from the TUI to register it.
 
 ## 🤝 Contributing
 
