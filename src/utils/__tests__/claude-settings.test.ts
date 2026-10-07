@@ -18,6 +18,8 @@ import {
     buildStatusLineCommand,
     classifyInstallation,
     getClaudeCodeVersion,
+    getClaudeConfigProfileHash,
+    getClaudeConfigProfileLabel,
     getClaudeJsonPath,
     getClaudeSettingsPath,
     getExistingStatusLine,
@@ -187,6 +189,36 @@ describe('Claude config paths', () => {
         delete process.env.CLAUDE_CONFIG_DIR;
 
         expect(getClaudeJsonPath()).toBe(path.join(os.homedir(), '.claude.json'));
+    });
+
+    it('should derive the profile hash Claude Code uses for a non-default CLAUDE_CONFIG_DIR', () => {
+        // Known vector observed against Claude Code 2.1.292 on macOS:
+        // this config dir produced Keychain service "Claude Code-credentials-28b4415c".
+        process.env.CLAUDE_CONFIG_DIR = '/Users/mixalych/.claude-vchain';
+
+        expect(getClaudeConfigProfileHash()).toBe('28b4415c');
+    });
+
+    it('should return no profile hash for the default config dir', () => {
+        delete process.env.CLAUDE_CONFIG_DIR;
+        expect(getClaudeConfigProfileHash()).toBeNull();
+
+        process.env.CLAUDE_CONFIG_DIR = path.join(os.homedir(), '.claude');
+        expect(getClaudeConfigProfileHash()).toBeNull();
+    });
+
+    it('should derive a short profile label from a non-default CLAUDE_CONFIG_DIR', () => {
+        expect(getClaudeConfigProfileLabel('/Users/example/.claude-vchain')).toBe('vchain');
+        expect(getClaudeConfigProfileLabel('/Users/example/.claude_work')).toBe('work');
+        expect(getClaudeConfigProfileLabel('/Users/example/claude-Corp')).toBe('Corp');
+        expect(getClaudeConfigProfileLabel('/Users/example/profiles/.claude')).toBe('claude');
+        expect(getClaudeConfigProfileLabel('/Users/example/.claude2')).toBe('claude2');
+    });
+
+    it('should return no profile label for the default config dir', () => {
+        delete process.env.CLAUDE_CONFIG_DIR;
+        expect(getClaudeConfigProfileLabel()).toBeNull();
+        expect(getClaudeConfigProfileLabel(path.join(os.homedir(), '.claude'))).toBeNull();
     });
 
     it('should use default .claude.json path when CLAUDE_CONFIG_DIR points to a file', () => {

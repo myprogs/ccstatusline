@@ -56,6 +56,7 @@ export { JjDeletionsWidget } from './JjDeletions';
 export { JjDescriptionWidget } from './JjDescription';
 export { JjRevisionWidget } from './JjRevision';
 export { ClaudeAccountEmailWidget } from './ClaudeAccountEmail';
+export { ClaudeProfileWidget } from './ClaudeProfile';
 export { InputSpeedWidget } from './InputSpeed';
 export { OutputSpeedWidget } from './OutputSpeed';
 export { TotalSpeedWidget } from './TotalSpeed';

@@ -116,6 +116,8 @@
 
 ### v2.2.13 - Weekly model usage, voice status, hooks, and docs
 
+- **👥 Claude Profile widget** - Added a session widget that shows which Claude profile is active, derived from the `CLAUDE_CONFIG_DIR` folder name (`~/.claude-work` renders as `[work]`); it stays hidden for the default `~/.claude` profile.
+- **🔐 Per-profile usage credentials and cache** - With a non-default `CLAUDE_CONFIG_DIR`, usage widgets read the macOS Keychain entry Claude Code keys to that directory (`Claude Code-credentials-<hash>`) and keep a separate usage cache, so parallel profiles never show each other's limits.
 - **📊 Weekly Sonnet/Opus usage widgets** - Added separate weekly usage widgets for Sonnet and Opus API buckets, matching Claude Code's `/usage` model split.
 - **🎤 Voice Status widget** - Added a widget that shows whether Claude Code voice input is enabled, with icon, text, word, and optional Nerd Font display modes.
 - **📉 Timer short bars** - Block Timer, Block Reset Timer, and Weekly Reset Timer now support compact short-bar progress displays.

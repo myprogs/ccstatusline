@@ -1,4 +1,5 @@
 import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Mock } from 'vitest';
@@ -25,6 +26,20 @@ vi.mock('child_process', () => ({
 
 const CREDENTIALS_FILE = path.join('/fake/claude', '.credentials.json');
 const mockedExecFileSync = execFileSync as unknown as Mock;
+const ORIGINAL_CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
+
+function profileKeychainService(configDir: string): string {
+    const hash = createHash('sha256').update(path.resolve(configDir)).digest('hex').slice(0, 8);
+    return `Claude Code-credentials-${hash}`;
+}
+
+function restoreClaudeConfigDirEnv(): void {
+    if (ORIGINAL_CLAUDE_CONFIG_DIR === undefined) {
+        delete process.env.CLAUDE_CONFIG_DIR;
+    } else {
+        process.env.CLAUDE_CONFIG_DIR = ORIGINAL_CLAUDE_CONFIG_DIR;
+    }
+}
 
 function makeTokenPayload(token: string): string {
     return JSON.stringify({ claudeAiOauth: { accessToken: token } });
@@ -110,12 +125,14 @@ describe('parseMacKeychainCredentialCandidates', () => {
 describe('getUsageToken', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
+        delete process.env.CLAUDE_CONFIG_DIR;
         vi.spyOn(claudeSettings, 'getClaudeConfigDir').mockReturnValue('/fake/claude');
         mockedExecFileSync.mockReset();
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+        restoreClaudeConfigDirEnv();
         mockedExecFileSync.mockReset();
     });
 
@@ -213,6 +230,55 @@ describe('getUsageToken', () => {
             'dump-keychain',
             'find-generic-password -s Claude Code-credentials-hashed -w'
         ]);
+    });
+
+    it('reads the config-dir keyed keychain service when CLAUDE_CONFIG_DIR is non-default', () => {
+        process.env.CLAUDE_CONFIG_DIR = '/fake/claude';
+        const profileService = profileKeychainService('/fake/claude');
+
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
+        mockCredentialsFile();
+        mockedExecFileSync.mockImplementation((command: string, args?: string[]) => {
+            if (command === 'security' && args?.[0] === 'find-generic-password' && args[2] === profileService) {
+                return makeTokenPayload('profile-token');
+            }
+
+            throw new Error(`Unexpected security args: ${args?.join(' ')}`);
+        });
+
+        expect(getUsageToken()).toBe('profile-token');
+        expect(getSecurityCallLog()).toEqual([`find-generic-password -s ${profileService} -w`]);
+    });
+
+    it('never falls back to other keychain entries for a non-default CLAUDE_CONFIG_DIR', () => {
+        process.env.CLAUDE_CONFIG_DIR = '/fake/claude';
+        const profileService = profileKeychainService('/fake/claude');
+
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
+        mockCredentialsFile(makeTokenPayload('file-token'));
+        mockedExecFileSync.mockImplementation((command: string, args?: string[]) => {
+            if (command !== 'security' || !args) {
+                throw new Error(`Unexpected security args: ${args?.join(' ')}`);
+            }
+
+            if (args[0] === 'find-generic-password' && args[2] === profileService) {
+                throw new Error('missing profile credential');
+            }
+
+            // Entries of other accounts must not be consulted
+            if (args[0] === 'find-generic-password' && args[2] === 'Claude Code-credentials') {
+                return makeTokenPayload('default-account-token');
+            }
+
+            if (args[0] === 'dump-keychain') {
+                return makeKeychainBlock('Claude Code-credentials-other', { quoted: '20240301010101Z' });
+            }
+
+            throw new Error(`Unexpected security args: ${args.join(' ')}`);
+        });
+
+        expect(getUsageToken()).toBe('file-token');
+        expect(getSecurityCallLog()).toEqual([`find-generic-password -s ${profileService} -w`]);
     });
 
     it('uses the credentials file on non-macOS', () => {

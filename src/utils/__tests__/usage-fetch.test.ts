@@ -11,6 +11,7 @@ import {
     it
 } from 'vitest';
 
+import { getClaudeConfigProfileHash } from '../claude-settings';
 import {
     __testing,
     parseUsageApiResponse
@@ -52,10 +53,23 @@ interface ProbeOptions {
     statusCode?: number;
 }
 
+/** Cache paths the usage module uses for a probe home; a CLAUDE_CONFIG_DIR adds the per-profile suffix. */
+function usageCachePaths(home: string, claudeConfigDir?: string): { cacheFile: string; lockFile: string } {
+    const profileHash = claudeConfigDir === undefined ? null : getClaudeConfigProfileHash(claudeConfigDir);
+    const profileSuffix = profileHash ? `-${profileHash}` : '';
+    const cacheDir = path.join(home, '.cache', 'ccstatusline');
+
+    return {
+        cacheFile: path.join(cacheDir, `usage${profileSuffix}.json`),
+        lockFile: path.join(cacheDir, `usage${profileSuffix}.lock`)
+    };
+}
+
 function createProbeHarness() {
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-usage-test-'));
     const probeScriptPath = path.join(tempRoot, 'probe-usage.mjs');
     const usageModulePath = fileURLToPath(new URL('../usage.ts', import.meta.url));
+    const claudeSettingsModulePath = fileURLToPath(new URL('../claude-settings.ts', import.meta.url));
 
     const probeScript = `
 import * as fs from 'fs';
@@ -141,9 +155,13 @@ https.request = (...args) => {
 };
 
 const { fetchUsageData } = await import(${JSON.stringify(usageModulePath)});
+const { getClaudeConfigProfileHash } = await import(${JSON.stringify(claudeSettingsModulePath)});
 
-const lockFile = path.join(os.homedir(), '.cache', 'ccstatusline', 'usage.lock');
-const cacheFile = path.join(os.homedir(), '.cache', 'ccstatusline', 'usage.json');
+// Cache files carry the same per-profile suffix the module uses for a non-default CLAUDE_CONFIG_DIR
+const profileHash = getClaudeConfigProfileHash();
+const profileSuffix = profileHash ? '-' + profileHash : '';
+const lockFile = path.join(os.homedir(), '.cache', 'ccstatusline', 'usage' + profileSuffix + '.lock');
+const cacheFile = path.join(os.homedir(), '.cache', 'ccstatusline', 'usage' + profileSuffix + '.json');
 const nowMs = Number(process.env.TEST_NOW_MS || Date.now());
 const requiredFields = JSON.parse(process.env.TEST_REQUIRED_FIELDS_JSON || '[]');
 Date.now = () => nowMs;
@@ -698,7 +716,7 @@ describe('fetchUsageData error handling', () => {
             // CACHE_MAX_AGE. This exercises the file-cache fast path a real later
             // render takes, rather than depending on a lingering lock to suppress
             // the refetch.
-            const cacheMtimeMs = fs.statSync(path.join(home.home, '.cache', 'ccstatusline', 'usage.json')).mtimeMs;
+            const cacheMtimeMs = fs.statSync(usageCachePaths(home.home, home.claudeConfig).cacheFile).mtimeMs;
             const cachedResult = harness.runProbe({
                 claudeConfigDir: home.claudeConfig,
                 home: home.home,
@@ -741,7 +759,7 @@ describe('fetchUsageData error handling', () => {
             expect(result.second).toEqual(result.first);
             expect(result.requestCount).toBe(1);
 
-            const cacheMtimeMs = fs.statSync(path.join(home.home, '.cache', 'ccstatusline', 'usage.json')).mtimeMs;
+            const cacheMtimeMs = fs.statSync(usageCachePaths(home.home, home.claudeConfig).cacheFile).mtimeMs;
             const cachedResult = harness.runProbe({
                 claudeConfigDir: home.claudeConfig,
                 home: home.home,
@@ -784,7 +802,7 @@ describe('fetchUsageData error handling', () => {
             expect(result.second).toEqual(result.first);
             expect(result.requestCount).toBe(1);
 
-            const cacheMtimeMs = fs.statSync(path.join(home.home, '.cache', 'ccstatusline', 'usage.json')).mtimeMs;
+            const cacheMtimeMs = fs.statSync(usageCachePaths(home.home, home.claudeConfig).cacheFile).mtimeMs;
             const cachedResult = harness.runProbe({
                 claudeConfigDir: home.claudeConfig,
                 home: home.home,
@@ -869,7 +887,7 @@ describe('fetchUsageData error handling', () => {
             const home = harness.createTokenHome('account-switch');
             const cacheDir = path.join(home.home, '.cache', 'ccstatusline');
             fs.mkdirSync(cacheDir, { recursive: true });
-            const cacheFile = path.join(cacheDir, 'usage.json');
+            const { cacheFile } = usageCachePaths(home.home, home.claudeConfig);
             // A complete cache written under a different account's token.
             fs.writeFileSync(cacheFile, JSON.stringify({ sessionUsage: 5, tokenHash: 'deadbeefdeadbeef' }));
             const seededMtimeMs = fs.statSync(cacheFile).mtimeMs;
@@ -900,8 +918,7 @@ describe('fetchUsageData error handling', () => {
             const home = harness.createTokenHome('account-switch-active-lock');
             const cacheDir = path.join(home.home, '.cache', 'ccstatusline');
             fs.mkdirSync(cacheDir, { recursive: true });
-            const cacheFile = path.join(cacheDir, 'usage.json');
-            const lockFile = path.join(cacheDir, 'usage.lock');
+            const { cacheFile, lockFile } = usageCachePaths(home.home, home.claudeConfig);
             fs.writeFileSync(cacheFile, JSON.stringify({ sessionUsage: 5, tokenHash: 'deadbeefdeadbeef' }));
 
             const seededMtimeMs = fs.statSync(cacheFile).mtimeMs;
@@ -935,7 +952,7 @@ describe('fetchUsageData error handling', () => {
             const home = harness.createTokenHome('account-switch-rate-limit');
             const cacheDir = path.join(home.home, '.cache', 'ccstatusline');
             fs.mkdirSync(cacheDir, { recursive: true });
-            const cacheFile = path.join(cacheDir, 'usage.json');
+            const { cacheFile } = usageCachePaths(home.home, home.claudeConfig);
             fs.writeFileSync(cacheFile, JSON.stringify({ sessionUsage: 5, tokenHash: 'deadbeefdeadbeef' }));
 
             const seededMtimeMs = fs.statSync(cacheFile).mtimeMs;
@@ -971,7 +988,7 @@ describe('fetchUsageData error handling', () => {
             const home = harness.createTokenHome('account-same');
             const cacheDir = path.join(home.home, '.cache', 'ccstatusline');
             fs.mkdirSync(cacheDir, { recursive: true });
-            const cacheFile = path.join(cacheDir, 'usage.json');
+            const { cacheFile } = usageCachePaths(home.home, home.claudeConfig);
             const matchingHash = createHash('sha256').update('test-token').digest('hex').slice(0, 16);
             fs.writeFileSync(cacheFile, JSON.stringify({ sessionUsage: 5, tokenHash: matchingHash }));
             const seededMtimeMs = fs.statSync(cacheFile).mtimeMs;
@@ -1025,7 +1042,7 @@ describe('fetchUsageData error handling', () => {
             // CACHE_MAX_AGE. This exercises the file-cache fast path a real later
             // render takes, rather than depending on a lingering lock to suppress
             // the refetch.
-            const cacheMtimeMs = fs.statSync(path.join(home.home, '.cache', 'ccstatusline', 'usage.json')).mtimeMs;
+            const cacheMtimeMs = fs.statSync(usageCachePaths(home.home, home.claudeConfig).cacheFile).mtimeMs;
             const cachedResult = harness.runProbe({
                 claudeConfigDir: home.claudeConfig,
                 home: home.home,
@@ -1077,7 +1094,7 @@ describe('fetchUsageData error handling', () => {
             // CACHE_MAX_AGE. This exercises the file-cache fast path a real later
             // render takes, rather than depending on a lingering lock to suppress
             // the refetch.
-            const cacheMtimeMs = fs.statSync(path.join(home.home, '.cache', 'ccstatusline', 'usage.json')).mtimeMs;
+            const cacheMtimeMs = fs.statSync(usageCachePaths(home.home, home.claudeConfig).cacheFile).mtimeMs;
             const cachedResult = harness.runProbe({
                 claudeConfigDir: home.claudeConfig,
                 home: home.home,
@@ -1338,8 +1355,8 @@ describe('fetchUsageData error handling', () => {
 
         try {
             const home = harness.createTokenHome('legacy-lock');
-            const lockDir = path.join(home.home, '.cache', 'ccstatusline');
-            const lockFile = path.join(lockDir, 'usage.lock');
+            const { lockFile } = usageCachePaths(home.home, home.claudeConfig);
+            const lockDir = path.dirname(lockFile);
 
             fs.mkdirSync(lockDir, { recursive: true });
             fs.writeFileSync(lockFile, '');

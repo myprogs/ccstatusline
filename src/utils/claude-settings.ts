@@ -1,4 +1,5 @@
 import { execSync } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -113,6 +114,55 @@ export function getClaudeConfigDir(): string {
 
     // Default fallback
     return path.join(os.homedir(), '.claude');
+}
+
+/**
+ * Resolves CLAUDE_CONFIG_DIR to an absolute path when it points to a non-default profile,
+ * i.e. anywhere other than ~/.claude. Returns null for the default profile.
+ */
+function resolveNonDefaultClaudeConfigDir(configDir: string | undefined): string | null {
+    const trimmedConfigDir = configDir?.trim();
+    if (!trimmedConfigDir) {
+        return null;
+    }
+
+    const resolvedPath = path.resolve(trimmedConfigDir);
+    return resolvedPath === path.join(os.homedir(), '.claude') ? null : resolvedPath;
+}
+
+/**
+ * Short hash Claude Code appends to per-profile resources (e.g. the macOS Keychain service
+ * "Claude Code-credentials-<hash>") when CLAUDE_CONFIG_DIR points away from the default
+ * ~/.claude: the first 8 hex chars of sha256 over the resolved config dir path.
+ *
+ * Returns null for the default profile. `configDir` defaults to CLAUDE_CONFIG_DIR of this process.
+ */
+export function getClaudeConfigProfileHash(configDir: string | undefined = process.env.CLAUDE_CONFIG_DIR): string | null {
+    const resolvedPath = resolveNonDefaultClaudeConfigDir(configDir);
+    if (resolvedPath === null) {
+        return null;
+    }
+
+    return createHash('sha256').update(resolvedPath).digest('hex').slice(0, 8);
+}
+
+/**
+ * Human-friendly name of a non-default Claude profile, derived from the CLAUDE_CONFIG_DIR
+ * basename: leading dots and a `claude-`/`claude_`/`claude.` prefix are dropped, so
+ * `~/.claude-work` becomes `work`. Falls back to the bare basename when nothing else remains.
+ *
+ * Returns null for the default profile. `configDir` defaults to CLAUDE_CONFIG_DIR of this process.
+ */
+export function getClaudeConfigProfileLabel(configDir: string | undefined = process.env.CLAUDE_CONFIG_DIR): string | null {
+    const resolvedPath = resolveNonDefaultClaudeConfigDir(configDir);
+    if (resolvedPath === null) {
+        return null;
+    }
+
+    const baseName = path.basename(resolvedPath).replace(/^\.+/, '');
+    const label = baseName.replace(/^claude[-_.]+/i, '');
+
+    return label || baseName || null;
 }
 
 /**

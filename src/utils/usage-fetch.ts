@@ -7,7 +7,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
 
-import { getClaudeConfigDir } from './claude-settings';
+import {
+    getClaudeConfigDir,
+    getClaudeConfigProfileHash
+} from './claude-settings';
 import type {
     UsageData,
     UsageDataField,
@@ -21,13 +24,28 @@ import {
 
 // Cache configuration
 const CACHE_DIR = path.join(os.homedir(), '.cache', 'ccstatusline');
-const CACHE_FILE = path.join(CACHE_DIR, 'usage.json');
-const LOCK_FILE = path.join(CACHE_DIR, 'usage.lock');
 const CACHE_MAX_AGE = 180; // seconds
 const LOCK_MAX_AGE = 30;   // rate limit: only try API once per 30 seconds
 const DEFAULT_RATE_LIMIT_BACKOFF = 300; // seconds
 const MACOS_USAGE_CREDENTIALS_SERVICE = 'Claude Code-credentials';
 const MACOS_SECURITY_DUMP_MAX_BUFFER = 8 * 1024 * 1024;
+
+/**
+ * Cache and lock files are per Claude profile: a non-default CLAUDE_CONFIG_DIR gets the same
+ * short hash suffix Claude Code uses for its Keychain entry, so profiles never share usage data.
+ */
+function getProfileFileSuffix(): string {
+    const profileHash = getClaudeConfigProfileHash();
+    return profileHash ? `-${profileHash}` : '';
+}
+
+function getCacheFile(): string {
+    return path.join(CACHE_DIR, `usage${getProfileFileSuffix()}.json`);
+}
+
+function getLockFile(): string {
+    return path.join(CACHE_DIR, `usage${getProfileFileSuffix()}.lock`);
+}
 
 export interface FetchUsageDataOptions { requiredFields?: readonly UsageDataField[] }
 
@@ -515,9 +533,26 @@ function readUsageTokenFromCredentialsFile(): string | null {
     }
 }
 
+/**
+ * Keychain service Claude Code uses for the active profile. With a non-default CLAUDE_CONFIG_DIR
+ * Claude Code keys the entry to that directory ("Claude Code-credentials-<hash>").
+ */
+function getProfileMacKeychainService(): string | null {
+    const profileHash = getClaudeConfigProfileHash();
+    return profileHash ? `${MACOS_USAGE_CREDENTIALS_SERVICE}-${profileHash}` : null;
+}
+
 export function getUsageToken(): string | null {
     if (process.platform !== 'darwin') {
         return readUsageTokenFromCredentialsFile();
+    }
+
+    const profileService = getProfileMacKeychainService();
+    if (profileService) {
+        // Never fall back to other Keychain entries here: they belong to other accounts
+        // and would silently show the wrong usage limits.
+        return readUsageTokenFromMacKeychainService(profileService)
+            ?? readUsageTokenFromCredentialsFile();
     }
 
     return readUsageTokenFromMacKeychainService(MACOS_USAGE_CREDENTIALS_SERVICE)
@@ -527,7 +562,7 @@ export function getUsageToken(): string | null {
 
 function readStaleUsageCache(currentTokenHash: string | null): UsageData | null {
     try {
-        const rawCache = fs.readFileSync(CACHE_FILE, 'utf8');
+        const rawCache = fs.readFileSync(getCacheFile(), 'utf8');
         if (!tokenHashMatches(readCachedTokenHash(rawCache), currentTokenHash)) {
             return null;
         }
@@ -540,7 +575,7 @@ function readStaleUsageCache(currentTokenHash: string | null): UsageData | null 
 function writeUsageLock(blockedUntil: number, error: UsageLockError): void {
     try {
         ensureCacheDirExists();
-        fs.writeFileSync(LOCK_FILE, JSON.stringify({ blockedUntil, error }));
+        fs.writeFileSync(getLockFile(), JSON.stringify({ blockedUntil, error }));
     } catch {
         // Ignore lock file errors
     }
@@ -548,7 +583,7 @@ function writeUsageLock(blockedUntil: number, error: UsageLockError): void {
 
 function clearUsageLock(): void {
     try {
-        fs.rmSync(LOCK_FILE, { force: true });
+        fs.rmSync(getLockFile(), { force: true });
     } catch {
         // Ignore lock file errors
     }
@@ -558,7 +593,7 @@ function readActiveUsageLock(now: number): { blockedUntil: number; error: UsageL
     let hasValidJsonLock = false;
 
     try {
-        const parsed = parseJsonWithSchema(fs.readFileSync(LOCK_FILE, 'utf8'), UsageLockSchema);
+        const parsed = parseJsonWithSchema(fs.readFileSync(getLockFile(), 'utf8'), UsageLockSchema);
         if (parsed) {
             hasValidJsonLock = true;
             if (parsed.blockedUntil > now) {
@@ -578,7 +613,7 @@ function readActiveUsageLock(now: number): { blockedUntil: number; error: UsageL
     }
 
     try {
-        const lockStat = fs.statSync(LOCK_FILE);
+        const lockStat = fs.statSync(getLockFile());
         const lockMtime = Math.floor(lockStat.mtimeMs / 1000);
         const blockedUntil = lockMtime + LOCK_MAX_AGE;
         if (blockedUntil > now) {
@@ -725,10 +760,10 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
 
     // Check file cache
     try {
-        const stat = fs.statSync(CACHE_FILE);
+        const stat = fs.statSync(getCacheFile());
         const fileAge = now - Math.floor(stat.mtimeMs / 1000);
         if (fileAge < CACHE_MAX_AGE) {
-            const rawCache = fs.readFileSync(CACHE_FILE, 'utf8');
+            const rawCache = fs.readFileSync(getCacheFile(), 'utf8');
             const fileData = parseCachedUsageData(rawCache);
             if (fileData && !fileData.error
                 && tokenHashMatches(readCachedTokenHash(rawCache), currentTokenHash)
@@ -785,7 +820,7 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
         // Save to cache
         try {
             ensureCacheDirExists();
-            fs.writeFileSync(CACHE_FILE, JSON.stringify({ ...usageData, tokenHash: currentTokenHash ?? undefined }));
+            fs.writeFileSync(getCacheFile(), JSON.stringify({ ...usageData, tokenHash: currentTokenHash ?? undefined }));
         } catch {
             // Ignore cache write errors
         }
