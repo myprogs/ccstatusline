@@ -87,3 +87,5 @@ export { SandboxStatusWidget } from './SandboxStatus';
 export { VoiceStatusWidget } from './VoiceStatus';
 export { RemoteControlStatusWidget } from './RemoteControlStatus';
 export { CacheTimerWidget } from './CacheTimer';
+export { KimiMonthlyUsageWidget, KimiSessionUsageWidget } from './KimiUsage';
+export { KimiMonthlyResetTimerWidget, KimiSessionResetTimerWidget } from './KimiResetTimer';

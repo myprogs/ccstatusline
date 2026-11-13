@@ -105,7 +105,11 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'worktree-branch', create: () => new widgets.GitWorktreeBranchWidget() },
     { type: 'worktree-original-branch', create: () => new widgets.GitWorktreeOriginalBranchWidget() },
     { type: 'compaction-counter', create: () => new widgets.CompactionCounterWidget() },
-    { type: 'cache-timer', create: () => new widgets.CacheTimerWidget() }
+    { type: 'cache-timer', create: () => new widgets.CacheTimerWidget() },
+    { type: 'kimi-session-usage', create: () => new widgets.KimiSessionUsageWidget() },
+    { type: 'kimi-session-reset-timer', create: () => new widgets.KimiSessionResetTimerWidget() },
+    { type: 'kimi-monthly-usage', create: () => new widgets.KimiMonthlyUsageWidget() },
+    { type: 'kimi-monthly-reset-timer', create: () => new widgets.KimiMonthlyResetTimerWidget() }
 ];
 
 export const LAYOUT_WIDGET_MANIFEST: LayoutWidgetManifestEntry[] = [

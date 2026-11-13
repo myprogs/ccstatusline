@@ -1,7 +1,4 @@
-import type {
-    RenderContext,
-    RenderUsageData
-} from '../types/RenderContext';
+import type { RenderContext } from '../types/RenderContext';
 import type { WidgetItem } from '../types/Widget';
 
 import { calculateContextPercentageMetrics } from './context-percentage';
@@ -67,8 +64,8 @@ export interface ValueAlertEvaluation {
 }
 
 interface UsageValueSource {
-    value: (usage: RenderUsageData) => unknown;
-    resetAt?: (usage: RenderUsageData) => unknown;
+    value: (context: RenderContext) => unknown;
+    resetAt?: (context: RenderContext) => unknown;
 }
 
 function finiteNumber(value: unknown): number | undefined {
@@ -86,22 +83,36 @@ function parseTimestamp(value: unknown): number | undefined {
 // makes them safe to alert on. Percent widgets predate Widget.getNumericValue,
 // so values are resolved here by type rather than by editing every class.
 const USAGE_VALUE_SOURCES: Record<string, UsageValueSource> = {
-    'session-usage': { value: usage => usage.sessionUsage, resetAt: usage => usage.sessionResetAt },
-    'weekly-usage': { value: usage => usage.weeklyUsage, resetAt: usage => usage.weeklyResetAt },
+    'session-usage': {
+        value: context => context.usageData?.sessionUsage,
+        resetAt: context => context.usageData?.sessionResetAt
+    },
+    'weekly-usage': {
+        value: context => context.usageData?.weeklyUsage,
+        resetAt: context => context.usageData?.weeklyResetAt
+    },
     ...Object.fromEntries(WEEKLY_MODEL_USAGE_BUCKETS.map((bucket): [string, UsageValueSource] => [
         bucket.widgetType,
         {
-            value: usage => usage[bucket.usageField],
-            resetAt: usage => usage[bucket.resetField] ?? usage.weeklyResetAt
+            value: context => context.usageData?.[bucket.usageField],
+            resetAt: context => context.usageData?.[bucket.resetField] ?? context.usageData?.weeklyResetAt
         }
     ])),
-    'extra-usage-utilization': { value: usage => (usage.extraUsageEnabled === true ? usage.extraUsageUtilization : undefined) }
+    'extra-usage-utilization': { value: context => (context.usageData?.extraUsageEnabled === true ? context.usageData.extraUsageUtilization : undefined) },
+    'kimi-session-usage': {
+        value: context => context.kimiUsageData?.sessionUsage,
+        resetAt: context => context.kimiUsageData?.sessionResetAt
+    },
+    'kimi-monthly-usage': {
+        value: context => context.kimiUsageData?.monthlyUsage,
+        resetAt: context => context.kimiUsageData?.monthlyResetAt
+    }
 };
 
 export function getWidgetNumericValue(item: WidgetItem, context: RenderContext): number | null {
     const usageSource = USAGE_VALUE_SOURCES[item.type];
     if (usageSource) {
-        return finiteNumber(usageSource.value(context.usageData ?? {})) ?? null;
+        return finiteNumber(usageSource.value(context)) ?? null;
     }
 
     if (item.type === 'context-percentage') {
@@ -225,13 +236,12 @@ export function evaluateValueAlerts(
         }
         seenTypes.add(item.type);
 
-        const usage = context.usageData ?? {};
-        const value = finiteNumber(source.value(usage));
+        const value = finiteNumber(source.value(context));
         if (value === undefined) {
             continue;
         }
 
-        const resetAt = parseTimestamp(source.resetAt?.(usage));
+        const resetAt = parseTimestamp(source.resetAt?.(context));
         if (resetAt !== undefined && resetAt <= now) {
             continue;
         }

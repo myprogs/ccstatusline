@@ -144,6 +144,10 @@ export class WeeklyResetTimerWidget implements Widget {
         return usageData.weeklyResetAt;
     }
 
+    protected getUsageData(context: RenderContext): UsageData {
+        return context.usageData ?? {};
+    }
+
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
         return {
             displayText: this.getDisplayName(),
@@ -228,7 +232,7 @@ export class WeeklyResetTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, labelColon, formatUsageDuration(WEEKLY_PREVIEW_DURATION_MS, compact, useDays));
         }
 
-        const usageData = context.usageData ?? {};
+        const usageData = this.getUsageData(context);
         const window = this.resolveWindow(usageData);
 
         if (!window) {

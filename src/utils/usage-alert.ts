@@ -7,7 +7,9 @@ import type { RenderContext } from '../types/RenderContext';
 import type { WidgetItem } from '../types/Widget';
 
 import { loadSettings } from './config';
+import { prefetchKimiUsageDataIfNeeded } from './kimi-usage-prefetch';
 import { prefetchUsageDataIfNeeded } from './usage-prefetch';
+import { filterUsageProviderWidgets } from './usage-provider';
 import {
     evaluateValueAlerts,
     getAlertLevels,
@@ -145,13 +147,16 @@ export async function handleUsageAlertHook(input: string | null): Promise<void> 
         }
 
         const settings = await loadSettings();
-        const alertItems = settings.lines.flat().filter(item => getAlertLevels(item).length > 0);
+        const alertItems = filterUsageProviderWidgets(settings.lines).flat().filter(item => getAlertLevels(item).length > 0);
         if (alertItems.length === 0) {
             return;
         }
 
-        const usageData = await prefetchUsageDataIfNeeded([alertItems]);
-        const alerts = runValueAlerts([alertItems], { usageData }, true);
+        const [usageData, kimiUsageData] = await Promise.all([
+            prefetchUsageDataIfNeeded([alertItems]),
+            prefetchKimiUsageDataIfNeeded([alertItems])
+        ]);
+        const alerts = runValueAlerts([alertItems], { usageData, kimiUsageData }, true);
         if (alerts.length === 0) {
             return;
         }

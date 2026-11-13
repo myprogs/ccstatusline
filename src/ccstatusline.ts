@@ -32,6 +32,7 @@ import {
     getSpeedMetricsCollection,
     getTokenMetrics
 } from './utils/jsonl';
+import { prefetchKimiUsageDataIfNeeded } from './utils/kimi-usage-prefetch';
 import { advanceGlobalPowerlineThemeIndex } from './utils/powerline-theme-index';
 import {
     buildConfigWarningBadge,
@@ -55,6 +56,7 @@ import {
     processLiveUsageAlerts
 } from './utils/usage-alert';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
+import { filterUsageProviderWidgets } from './utils/usage-provider';
 import { applyColorThresholds } from './utils/value-thresholds';
 
 function hasSessionDurationInStatusJson(data: StatusJSON): boolean {
@@ -114,8 +116,8 @@ async function renderMultipleLines(data: StatusJSON) {
     // Update color map after setting chalk level
     updateColorMap();
 
-    // Get all lines to render
-    const lines = settings.lines;
+    // Keep one shared configuration, but render and prefetch only the active API provider's limits.
+    const lines = filterUsageProviderWidgets(settings.lines);
 
     // Check if session clock is needed
     const hasSessionClock = lines.some(line => line.some(item => item.type === 'session-clock'));
@@ -141,7 +143,10 @@ async function renderMultipleLines(data: StatusJSON) {
         sessionDuration = await getSessionDuration(data.transcript_path);
     }
 
-    const usageData = await prefetchUsageDataIfNeeded(lines, data);
+    const [usageData, kimiUsageData] = await Promise.all([
+        prefetchUsageDataIfNeeded(lines, data),
+        prefetchKimiUsageDataIfNeeded(lines)
+    ]);
 
     let speedMetrics: SpeedMetrics | null = null;
     let windowedSpeedMetrics: Record<string, SpeedMetrics> | null = null;
@@ -173,6 +178,7 @@ async function renderMultipleLines(data: StatusJSON) {
         speedMetrics,
         windowedSpeedMetrics,
         usageData,
+        kimiUsageData,
         sessionDuration,
         skillsMetrics,
         compactionData,

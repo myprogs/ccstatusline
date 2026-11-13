@@ -15,6 +15,10 @@ import {
     getUsageErrorMessage,
     resolveUsageWindowWithFallback
 } from '../utils/usage';
+import type {
+    UsageData,
+    UsageWindowMetrics
+} from '../utils/usage-types';
 
 import {
     LOCALE_EDITOR_ACTION,
@@ -62,6 +66,20 @@ export class BlockResetTimerWidget implements Widget {
     getDisplayName(): string { return 'Block Reset Timer'; }
     getCategory(): string { return 'Usage'; }
 
+    protected getLabelBase(): string { return 'Reset'; }
+
+    protected getUsageData(context: RenderContext): UsageData {
+        return context.usageData ?? {};
+    }
+
+    protected resolveWindow(usageData: UsageData, blockMetrics?: RenderContext['blockMetrics']): UsageWindowMetrics | null {
+        return resolveUsageWindowWithFallback(usageData, blockMetrics);
+    }
+
+    protected getResetAt(usageData: UsageData): string | undefined {
+        return usageData.sessionResetAt;
+    }
+
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
         return {
             displayText: this.getDisplayName(),
@@ -98,6 +116,8 @@ export class BlockResetTimerWidget implements Widget {
         const inverted = isUsageInverted(item);
         const compact = isUsageCompact(item);
         const dateMode = isUsageDateMode(item);
+        const labelSpace = `${this.getLabelBase()} `;
+        const labelColon = `${this.getLabelBase()}: `;
 
         if (context.isPreview) {
             const previewPercent = inverted ? 90.0 : 10.0;
@@ -105,7 +125,7 @@ export class BlockResetTimerWidget implements Widget {
             if (isUsageProgressMode(displayMode)) {
                 const barWidth = getUsageProgressBarWidth(displayMode);
                 const progressBar = makeTimerProgressBar(previewPercent, barWidth);
-                return formatRawOrLabeledValue(item, 'Reset ', `[${progressBar}] ${previewPercent.toFixed(1)}%`);
+                return formatRawOrLabeledValue(item, labelSpace, `[${progressBar}] ${previewPercent.toFixed(1)}%`);
             }
 
             if (isUsageSliderMode(displayMode)) {
@@ -113,7 +133,7 @@ export class BlockResetTimerWidget implements Widget {
                 const sliderDisplay = displayMode === 'slider'
                     ? `${slider} ${previewPercent.toFixed(1)}%`
                     : slider;
-                return formatRawOrLabeledValue(item, 'Reset ', sliderDisplay);
+                return formatRawOrLabeledValue(item, labelSpace, sliderDisplay);
             }
 
             if (dateMode) {
@@ -124,21 +144,21 @@ export class BlockResetTimerWidget implements Widget {
                     getUsageLocale(item),
                     isUsage12HourClock(item)
                 );
-                return formatRawOrLabeledValue(item, 'Reset: ', resetAt ?? (compact ? '03-12 08:30Z' : '2026-03-12 08:30 UTC'));
+                return formatRawOrLabeledValue(item, labelColon, resetAt ?? (compact ? '03-12 08:30Z' : '2026-03-12 08:30 UTC'));
             }
 
-            return formatRawOrLabeledValue(item, 'Reset: ', compact ? '4h30m' : '4hr 30m');
+            return formatRawOrLabeledValue(item, labelColon, compact ? '4h30m' : '4hr 30m');
         }
 
-        const usageData = context.usageData ?? {};
-        const window = resolveUsageWindowWithFallback(usageData, context.blockMetrics);
+        const usageData = this.getUsageData(context);
+        const window = this.resolveWindow(usageData, context.blockMetrics);
 
         if (!window) {
             if (usageData.error) {
                 return getUsageErrorMessage(usageData.error);
             }
 
-            return formatRawOrLabeledValue(item, 'Reset: ', USAGE_TIMER_LOADING_MESSAGE);
+            return formatRawOrLabeledValue(item, labelColon, USAGE_TIMER_LOADING_MESSAGE);
         }
 
         if (isUsageProgressMode(displayMode)) {
@@ -146,7 +166,7 @@ export class BlockResetTimerWidget implements Widget {
             const percent = inverted ? window.remainingPercent : window.elapsedPercent;
             const progressBar = makeTimerProgressBar(percent, barWidth);
             const percentage = percent.toFixed(1);
-            return formatRawOrLabeledValue(item, 'Reset ', `[${progressBar}] ${percentage}%`);
+            return formatRawOrLabeledValue(item, labelSpace, `[${progressBar}] ${percentage}%`);
         }
 
         if (isUsageSliderMode(displayMode)) {
@@ -155,20 +175,20 @@ export class BlockResetTimerWidget implements Widget {
             const sliderDisplay = displayMode === 'slider'
                 ? `${slider} ${percent.toFixed(1)}%`
                 : slider;
-            return formatRawOrLabeledValue(item, 'Reset ', sliderDisplay);
+            return formatRawOrLabeledValue(item, labelSpace, sliderDisplay);
         }
 
         if (dateMode) {
             const timezone = getUsageTimezone(item);
             const locale = getUsageLocale(item);
-            const resetAt = formatUsageResetAt(usageData.sessionResetAt, compact, timezone, locale, isUsage12HourClock(item));
+            const resetAt = formatUsageResetAt(this.getResetAt(usageData), compact, timezone, locale, isUsage12HourClock(item));
             if (resetAt) {
-                return formatRawOrLabeledValue(item, 'Reset: ', resetAt);
+                return formatRawOrLabeledValue(item, labelColon, resetAt);
             }
         }
 
         const remainingTime = formatUsageDuration(window.remainingMs, compact);
-        return formatRawOrLabeledValue(item, 'Reset: ', remainingTime);
+        return formatRawOrLabeledValue(item, labelColon, remainingTime);
     }
 
     getCustomKeybinds(item?: WidgetItem): CustomKeybind[] {
