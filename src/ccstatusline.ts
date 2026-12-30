@@ -33,6 +33,7 @@ import {
     getTokenMetrics
 } from './utils/jsonl';
 import { prefetchKimiUsageDataIfNeeded } from './utils/kimi-usage-prefetch';
+import { prefetchOpenRouterBalanceDataIfNeeded } from './utils/openrouter-balance-prefetch';
 import { advanceGlobalPowerlineThemeIndex } from './utils/powerline-theme-index';
 import {
     buildConfigWarningBadge,
@@ -143,9 +144,10 @@ async function renderMultipleLines(data: StatusJSON) {
         sessionDuration = await getSessionDuration(data.transcript_path);
     }
 
-    const [usageData, kimiUsageData] = await Promise.all([
+    const [usageData, kimiUsageData, openRouterBalanceData] = await Promise.all([
         prefetchUsageDataIfNeeded(lines, data),
-        prefetchKimiUsageDataIfNeeded(lines)
+        prefetchKimiUsageDataIfNeeded(lines),
+        prefetchOpenRouterBalanceDataIfNeeded(lines)
     ]);
 
     let speedMetrics: SpeedMetrics | null = null;
@@ -179,6 +181,7 @@ async function renderMultipleLines(data: StatusJSON) {
         windowedSpeedMetrics,
         usageData,
         kimiUsageData,
+        openRouterBalanceData,
         sessionDuration,
         skillsMetrics,
         compactionData,

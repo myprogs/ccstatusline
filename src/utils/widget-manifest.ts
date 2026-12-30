@@ -109,7 +109,8 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'kimi-session-usage', create: () => new widgets.KimiSessionUsageWidget() },
     { type: 'kimi-session-reset-timer', create: () => new widgets.KimiSessionResetTimerWidget() },
     { type: 'kimi-monthly-usage', create: () => new widgets.KimiMonthlyUsageWidget() },
-    { type: 'kimi-monthly-reset-timer', create: () => new widgets.KimiMonthlyResetTimerWidget() }
+    { type: 'kimi-monthly-reset-timer', create: () => new widgets.KimiMonthlyResetTimerWidget() },
+    { type: 'openrouter-balance', create: () => new widgets.OpenRouterBalanceWidget() }
 ];
 
 export const LAYOUT_WIDGET_MANIFEST: LayoutWidgetManifestEntry[] = [

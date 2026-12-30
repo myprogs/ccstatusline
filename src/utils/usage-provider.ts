@@ -2,7 +2,7 @@ import type { WidgetItem } from '../types/Widget';
 
 import { WEEKLY_MODEL_USAGE_BUCKETS } from './usage-types';
 
-export type UsageApiProvider = 'anthropic' | 'kimi' | 'other';
+export type UsageApiProvider = 'anthropic' | 'kimi' | 'openrouter' | 'other';
 
 const ANTHROPIC_USAGE_WIDGET_TYPES = new Set<string>([
     'session-usage',
@@ -15,6 +15,10 @@ const ANTHROPIC_USAGE_WIDGET_TYPES = new Set<string>([
     'extra-usage-remaining',
     'extra-usage-used',
     ...WEEKLY_MODEL_USAGE_BUCKETS.map(bucket => bucket.widgetType)
+]);
+
+export const OPENROUTER_BALANCE_WIDGET_TYPES = new Set<string>([
+    'openrouter-balance'
 ]);
 
 export const KIMI_USAGE_WIDGET_TYPES = new Set<string>([
@@ -35,6 +39,9 @@ export function getUsageApiProvider(env: NodeJS.ProcessEnv = process.env): Usage
         if (hostname === 'api.kimi.ai' || hostname === 'api.kimi.com') {
             return 'kimi';
         }
+        if (hostname === 'openrouter.ai') {
+            return 'openrouter';
+        }
         if (hostname === 'api.anthropic.com') {
             return 'anthropic';
         }
@@ -49,10 +56,17 @@ export function isKimiApiProvider(env: NodeJS.ProcessEnv = process.env): boolean
     return getUsageApiProvider(env) === 'kimi';
 }
 
+export function isOpenRouterApiProvider(env: NodeJS.ProcessEnv = process.env): boolean {
+    return getUsageApiProvider(env) === 'openrouter';
+}
+
 function getExplicitProvider(item: WidgetItem): Exclude<UsageApiProvider, 'other'> | undefined {
     const provider = item.metadata?.provider;
     if (provider === 'kimi') {
         return 'kimi';
+    }
+    if (provider === 'openrouter') {
+        return 'openrouter';
     }
     if (provider === 'anthropic' || provider === 'claude') {
         return 'anthropic';
@@ -67,6 +81,9 @@ function getRequiredProvider(item: WidgetItem): Exclude<UsageApiProvider, 'other
     }
     if (KIMI_USAGE_WIDGET_TYPES.has(item.type)) {
         return 'kimi';
+    }
+    if (OPENROUTER_BALANCE_WIDGET_TYPES.has(item.type)) {
+        return 'openrouter';
     }
     if (ANTHROPIC_USAGE_WIDGET_TYPES.has(item.type)) {
         return 'anthropic';

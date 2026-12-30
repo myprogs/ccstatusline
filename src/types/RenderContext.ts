@@ -3,6 +3,7 @@ import type {
     SkillsMetrics
 } from '../types';
 import type { KimiUsageData } from '../utils/kimi-usage-fetch';
+import type { OpenRouterBalanceData } from '../utils/openrouter-balance-fetch';
 
 import type { SpeedMetrics } from './SpeedMetrics';
 import type { StatusJSON } from './StatusJSON';
@@ -40,6 +41,7 @@ export interface RenderContext {
     windowedSpeedMetrics?: Record<string, SpeedMetrics> | null;
     usageData?: RenderUsageData | null;
     kimiUsageData?: KimiUsageData | null;
+    openRouterBalanceData?: OpenRouterBalanceData | null;
     sessionDuration?: string | null;
     blockMetrics?: BlockMetrics | null;
     skillsMetrics?: SkillsMetrics | null;

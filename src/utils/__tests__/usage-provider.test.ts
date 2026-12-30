@@ -16,6 +16,8 @@ describe('usage provider', () => {
         { baseUrl: 'https://api.anthropic.com', expected: 'anthropic' },
         { baseUrl: 'https://api.kimi.ai/coding/', expected: 'kimi' },
         { baseUrl: 'https://api.kimi.com/coding/', expected: 'kimi' },
+        { baseUrl: 'https://openrouter.ai/api', expected: 'openrouter' },
+        { baseUrl: 'https://openrouter.ai.evil.example/api', expected: 'other' },
         { baseUrl: 'https://api.kimi.ai.evil.example/coding/', expected: 'other' },
         { baseUrl: 'not a URL', expected: 'other' },
         { baseUrl: 'https://example.com', expected: 'other' }
@@ -33,7 +35,9 @@ describe('usage provider', () => {
         { id: 'kimi-separator', type: 'separator', metadata: { provider: 'kimi' } },
         { id: 'kimi-label', type: 'custom-text', customText: 'K ', metadata: { provider: 'kimi' } },
         { id: 'kimi-session', type: 'kimi-session-usage' },
-        { id: 'kimi-month', type: 'kimi-monthly-usage' }
+        { id: 'kimi-month', type: 'kimi-monthly-usage' },
+        { id: 'openrouter-separator', type: 'separator', metadata: { provider: 'openrouter' } },
+        { id: 'openrouter-balance', type: 'openrouter-balance' }
     ]];
 
     it('keeps only Anthropic limits and provider-neutral widgets for Claude', () => {
@@ -55,6 +59,15 @@ describe('usage provider', () => {
             'kimi-label',
             'kimi-session',
             'kimi-month'
+        ]);
+    });
+
+    it('keeps only the OpenRouter balance and provider-neutral widgets for orc', () => {
+        expect(filterUsageProviderWidgets(lines, { ANTHROPIC_BASE_URL: 'https://openrouter.ai/api' }).flat().map(item => item.id)).toEqual([
+            'model',
+            'context',
+            'openrouter-separator',
+            'openrouter-balance'
         ]);
     });
 
